@@ -17,9 +17,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python test.py
-      - id: hamta
-        continue-on-error: true
-        run: python tabell.py
+      - run: pip install playwright
+      - name: Pingisarenan
+        run: |
+          python - <<'PY'
+          from tabell import *
+          from playwright.sync_api import sync_playwright
+          now=datetime.now(ZoneInfo('Europe/Stockholm'))
+          if now.date().isoformat()>'2027-06-30': sys.exit()
+          path=Path('docs/data.json')
+          data=json.loads(path.read_text())
+          errors=[]
+          with sync_playwright() as p:
+              browser=p.chromium.launch(channel='chrome')
+              for n,code in [('3','417/1168'),('5','482/1060')]:
+                  urls[n]='https://sbtfeventsott.stupaevents.com/events/'+code+'/2/7/7'
+                  page=browser.new_page(viewport={'width':1500,'height':1000})
+                  try:
+                      response=page.goto(urls[n],wait_until='domcontentloaded',timeout=60000)
+                      print('Division',n,response.status,page.title()[:50])
+                      reject=page.get_by_role('button',name='Reject all')
+                      if reject.is_visible(): reject.click()
+                      table=page.locator('table').filter(has_text='Team Name').filter(has_text='Kungsör').first
+                      table.wait_for(timeout=60000)
+                      def read_table():
+                          values=table.locator('tbody tr').evaluate_all('rs=>rs.map(r=>Array.from(r.cells,c=>c.innerText.trim()))')
+                          result=[]
+                          for cells in values:
+                              if not cells or not cells[0].isdigit(): continue
+                              team=cells[1].replace(': ',' ')
+                              if team=='Kungsör': team='BTK Kungsör'
+                              row=[cells[0],team]+[c.replace('-','–') for c in cells[-7:]]
+                              if not all(row[i].isdigit() for i in (2,3,4,5,8)): raise ValueError('Ofullständig rad')
+                              result.append(row)
+                          return result
+                      rows=read_table()
+                      old,stamp=data[n]
+                      check(rows,old)
+                      for i in (6,7):
+                          if sum(int(r[i].split('–')[0])-int(r[i].split('–')[1]) for r in rows): raise ValueError('Obalans')
+                      page.wait_for_timeout(2500)
+                      if rows!=read_table(): raise ValueError('Tabellen ändras')
+                      print(n,len(rows),next(r for r in rows if r[1]=='BTK Kungsör'))
+                      if old!=rows or 'Pingisarenan' not in stamp:
+                          data[n]=[rows,now.strftime('Pingisarenan · Uppdaterad %Y-%m-%d kl. %H.%M')]
+                  except Exception as e:
+                      errors.append(n)
+                      print('Fel',n,type(e).__name__,str(e)[:110])
+                  finally: page.close()
+              browser.close()
+          if errors: raise SystemExit('Behåller tabellerna')
+          build(data)
+          for file in path.parent.glob('*.html'):
+              file.write_text(file.read_text().replace('Se serien hos FT11','Se serien hos Pingisarenan'))
+          PY
       - id: spara
         run: |
           git config user.name "BTK Kungsör"
@@ -36,5 +87,3 @@ jobs:
           path: docs
       - uses: actions/deploy-pages@v4
         if: github.event_name != 'schedule' || steps.spara.outputs.changed == 'yes'
-      - if: steps.hamta.outcome == 'failure'
-        run: exit 1
