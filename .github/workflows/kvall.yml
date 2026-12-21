@@ -70,6 +70,9 @@ jobs:
           build(data)
           for file in path.parent.glob('*.html'):
               file.write_text(file.read_text().replace('Se serien hos FT11','Se serien hos Pingisarenan'))
+          mini=path.parent/'start.html'
+          mini_css='''<style>body{margin:0;font-size:clamp(12px,4.7vh,15px)}section{margin:0;border-radius:6px}header{display:none}table{height:clamp(180px,calc(100vh - 34px),355px)}th,td{font-size:inherit;padding:0 4px;line-height:1.12}footer{font-size:11px;padding:4px 5px}footer a{display:none}@media(max-height:245px){footer{display:none}table{height:max(153px,calc(100vh - 3px))}body{font-size:12px}}</style>'''
+          mini.write_text(mini.read_text().replace('</style>','</style>'+mini_css).replace(' · <a',' <a'))
           PY
       - id: spara
         run: |
