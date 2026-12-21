@@ -16,27 +16,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: pip install playwright
       - run: python test.py
       - id: hamta
         continue-on-error: true
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-          TZ: Europe/Stockholm
-        run: |
-          python - <<'PY'
-          import tabell
-          def fetch(page,n):
-              print('FT11',n,page.title()[:80],flush=True)
-              try:
-                  return original(page,n)
-              finally:
-                  print('Tabeller',page.locator('table').count(), 'Kungsör', page.get_by_text('Kungsör',exact=False).count())
-                  print('Rubriker', [x[:65] for x in page.locator('h1,h2').all_inner_texts()][:6])
-          original=tabell.extract
-          tabell.extract=fetch
-          tabell.run()
-          PY
+        run: python tabell.py
       - id: spara
         run: |
           git config user.name "BTK Kungsör"
